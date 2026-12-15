@@ -1,81 +1,76 @@
-# Pump.fun 6H Paper Trading Sprint — Selective Momentum Bot
+# Young-Coin Momentum, With a Leash
 
 [![make.fun bounty](https://make.fun/badge/u-tidy-panda-57-1115-pump-fun-6h-paper-trading-608f15d5.svg)](https://make.fun/bounty/u-tidy-panda-57-1115-pump-fun-6h-paper-trading-608f15d5)
 [![make.fun rank](https://make.fun/badge/u-tidy-panda-57-1115-pump-fun-6h-paper-trading-608f15d5/ciqqqs-stack/makefun-dec16-pump6h/rank.svg)](https://make.fun/bounty/u-tidy-panda-57-1115-pump-fun-6h-paper-trading-608f15d5)
 [![make.fun reward](https://make.fun/badge/u-tidy-panda-57-1115-pump-fun-6h-paper-trading-608f15d5/ciqqqs-stack/makefun-dec16-pump6h/reward.svg)](https://make.fun/bounty/u-tidy-panda-57-1115-pump-fun-6h-paper-trading-608f15d5)
 
-A deterministic paper-trading bot for make.fun's `pumpfun-replay/v2`
-template: 10 SOL of paper money, a 6-hour pump.fun bonding-curve
-replay recorded after the entry deadline, ranked by net PnL after
-fees, with a prize only for net PnL above 0 and guardrails of a
-≥0.01 SOL round trip on at least 20 coins and ≤50% max drawdown.
-Paper money only — no real funds are traded.
+A deterministic bot for the 6-hour pump.fun bonding-curve paper replay:
+10 SOL of paper capital, at most five positions at once, ranked by net PnL,
+with a guardrail of a 0.01 SOL round trip on at least 20 distinct coins and
+maximum drawdown held to 50%.
 
-## Strategy
+## The idea
 
-Selective momentum, tuned on the kit's published dev window cut into
-overlapping 6-hour slices. A fresh bonding curve carries ~30 SOL of
-virtual reserve, so a coin entered while its real reserve is still
-small has a mechanical price floor near its launch price and a
-multiple of upside if buyers keep arriving; entering after the reserve
-has already run up flips that asymmetry. The bot therefore:
+Most newborn pump.fun coins die within minutes. The ones worth touching show
+a specific fingerprint early: a broad crowd (not one whale) pushing real SOL
+in, buy flow that is still accelerating, and a price that has lifted off the
+launch level without already going vertical. This bot waits for that
+fingerprint instead of sniping launches blind.
 
-- **Enters only young coins with a dispersed crowd**: created within
-  ~500 slots, real reserve 0.8–7 SOL, at least 9 distinct buyers and
-  at least 4 separate buy prints in the last ~120 slots (so the crowd
-  is present now, not just in the coin's history), no single buyer
-  above 35% of buy volume, buy-dominated flow that is strengthening
-  (short-window buy share ≥ long-window), at least 0.25 SOL of net
-  inflow in the last ~120 slots, price lifted off launch but under
-  2.1× it and still within 18% of its peak, and a creator who has not
-  sold.
-- **Sizes by quality, builds in few slices**: 0.18–0.48 SOL targets
-  scaled by an entry-quality score (flow share and buyer breadth
-  weighted most, then reserve depth, net-inflow strength, whale
-  cleanliness and price extension) and shrunk as equity drawdown
-  grows. Positions accumulate in at most 5 buys, each capped by the
-  harness at 1% of real reserve, and only while price stays within
-  +15% of the first fill. A mint is never re-entered once traded.
-- **Lets winners run**: there is no partial take-profit. Exits are a
-  creator-sell dump, a −35% hard stop, a flow-reversal exit (only
-  while barely ahead and only once the recent window has traded at
-  least 0.12 SOL, so dust prints cannot trigger it), slow
-  stagnation/dead-coin exits, and a trailing exit that arms only once
-  a position has doubled and then tolerates a 35–45% give-back from
-  the peak. On the dev slices, banking half near +90% and trailing
-  tightly reliably amputated the one runner that pays for the many
-  small losses, so this revision deliberately does neither.
-- **Portfolio guardrails**: at most 5 concurrent positions, entries
-  halt 8% under starting capital, the last 0.5 SOL is never spent, no
-  fresh risk in the final half hour, and the bot flattens itself
-  before the window ends. A pacing sleeve loosens filters and adds
-  small fast round trips late only if the 20-coin minimum is at risk
-  (it aims for 24 to keep a buffer).
+## Entries
 
-On the kit's dev window (24 h of sampled pump.fun events cut into
-seven overlapping 6-hour slices, local port of the harness engine),
-this configuration finished positive on 2 of 7 slices — the two with
-a genuine runner, at roughly +1.9 and +2.3 SOL — and lost between
-about 0.1 and 0.5 SOL on the rest, with 24–34 distinct coins and max
-drawdown under 8% on every slice. That is the honest shape of the
-bet: most windows bleed a little, and the result depends on catching
-and holding a runner. Past dev-window behaviour does not guarantee
-anything on the unseen final window.
+A coin qualifies only while it is young (created within roughly 500 slots),
+its real reserve sits between 0.8 and 7 SOL, at least nine distinct buyers
+have shown up, at least four separate buy prints landed in the last ~120
+slots, no single buyer accounts for more than 35% of buy volume, the recent
+window is buy-dominated and at least as buy-heavy as the longer window, net
+inflow over the recent window is at least 0.25 SOL, price is above launch but
+under 2.1x launch and within 18% of its peak, and the creator has not sold.
 
-The bot is fully deterministic — no clock, no environment, no
-randomness; elapsed time comes from replay timestamps and all
-ordering has a mint-string tie-break — so its two grading executions
-produce identical action logs.
+## Sizing
+
+Each qualifying coin gets a target of 0.18–0.48 SOL, scaled by an entry
+quality score (flow share, buyer breadth, reserve depth, inflow strength,
+whale cleanliness, and how extended the price already is) and shrunk as
+equity slips below the starting stake. Because the harness caps one batch's
+buys at 1% of a coin's real reserve, the target is accumulated in at most
+five clips, and only while price stays within +15% of the first fill.
+
+## Exits
+
+- Creator sells: out immediately.
+- Down 35% from cost: hard stop.
+- Flow reverses on real volume while the position is under 1.05x: out.
+- No progress after ~3000 slots, or a dead coin after ~3600: out.
+- Runners are not trimmed on the way up. Once a position's peak reaches 2x,
+  a trailing exit arms and tolerates a 45% give-back, tightening to 35% as
+  the peak grows toward 6x.
+
+## Portfolio and pacing
+
+At most five concurrent positions; new entries halt when equity is 8% under
+starting capital; the last 0.5 SOL is never spent; no fresh risk in the
+final 30 minutes; everything is flattened before the window ends. The bot
+aims for 24 round-tripped coins so the 20-coin guardrail has margin: if the
+pace falls behind after the first 1.5 hours the entry filters loosen in
+steps, and a smaller-sized quota sleeve runs between 3.0h and 5.45h to
+finish the coin count when needed.
+
+## Determinism
+
+Elapsed time comes from replay event timestamps (slot spacing as a
+fallback), candidate ties break on the mint string, and nothing reads the
+clock, the environment, or a random source — both verification runs produce
+identical orders.
+
+## Running it
+
+The grader runs `node main.ts` (Node 22.18+ strips the types; no build, no
+install, no network). The bot speaks the replay protocol on stdin/stdout and
+writes nothing to stdout except order replies.
 
 ## Layout
 
-- `main.ts` — entry point the grader runs (`node main.ts`, Node 22
-  type-stripping, no build step, no external dependencies).
-- `strategy.ts` — all trading logic.
-- `vendor/makefun-bot.ts` — the kit's vendored protocol shim for
-  `agent-fun/replay/v2`, copied byte for byte from the kit SDK.
-- `.makefun/owner.json` — payout wallet declaration.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+- `main.ts` — entrypoint; wires the vendored protocol shim to the strategy.
+- `strategy.ts` — the strategy itself.
+- `vendor/makefun-bot.ts` — the kit's protocol shim, unmodified.
